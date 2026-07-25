@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YT Playlist → MP3</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --surface2: #242424;
+      --border: #333;
+      --text: #e0e0e0;
+      --text2: #999;
+      --accent: #ff4444;
+      --accent-hover: #ff6666;
+      --green: #4caf50;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+
+    .app { width: 100%; max-width: 680px; }
+
+    .header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    .header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+
+    .header h1 span { color: var(--accent); }
+
+    .header p {
+      color: var(--text2);
+      font-size: 0.95rem;
+    }
+
+    /* Input card */
+    .input-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .input-card label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .input-row:last-child { margin-bottom: 0; }
+
+    .input-row input[type="text"] {
+      flex: 1;
+      padding: 11px 14px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .input-row input[type="text"]:focus { border-color: var(--accent); }
+    .input-row input[type="text"]::placeholder { color: #555; }
+
+    .btn {
+      padding: 11px 22px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      white-space: nowrap;
+      align-self: flex-end;
+    }
+
+    .btn:hover { background: var(--accent-hover); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* Settings row */
+    .settings-row {
+      display: flex;
+      gap: 24px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .setting {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setting.concurrency { width: 180px; }
+    .setting.folder { flex: 1; min-width: 200px; }
+
+    .setting input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 6px;
+    }
+
+    .setting .range-val {
+      font-size: 0.85rem;
+      color: var(--text);
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .folder-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .folder-row input { flex: 1; }
+
+    /* Job cards */
+    .jobs { display: flex; flex-direction: column; gap: 12px; }
+
+    .job-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      transition: border-color 0.2s;
+    }
+
+    .job-card:hover { border-color: #444; }
+
+    .job-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .job-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      word-break: break-word;
+      line-height: 1.4;
+    }
+
+    .job-meta {
+      font-size: 0.72rem;
+      color: var(--text2);
+      margin: 2px 0 8px;
+      word-break: break-all;
+    }
+
+    .job-status {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 3px 9px;
+      border-radius: 20px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-starting { background: #333; color: #aaa; }
+    .status-downloading { background: rgba(255,68,68,0.15); color: var(--accent); }
+    .status-done { background: rgba(76,175,80,0.15); color: var(--green); }
+    .status-error { background: rgba(255,68,68,0.15); color: var(--accent); }
+
+    /* Progress bar */
+    .progress-bar {
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+
+    .progress-fill.done { background: var(--green); }
+
+    .progress-text {
+      font-size: 0.78rem;
+      color: var(--text2);
+      margin-bottom: 4px;
+    }
+
+    /* File list */
+    .file-list {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      font-size: 0.9rem;
+    }
+
+    .file-item:not(:last-child) { border-bottom: 1px solid rgba(255,255,255,0.04); }
+
+    .file-item .icon { color: var(--accent); font-size: 1.1rem; flex-shrink: 0; }
+
+    .file-item a {
+      color: var(--text);
+      text-decoration: none;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-item a:hover { color: var(--accent); text-decoration: underline; }
+
+    .file-dl-btn {
+      padding: 5px 14px;
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none !important;
+      transition: background 0.2s;
+    }
+
+    .file-dl-btn:hover { background: #333; }
+
+    @media (max-width: 480px) {
+      .file-dl-btn { padding: 5px 10px; font-size: 0.72rem; }
+      .settings-row { flex-direction: column; gap: 14px; }
+      .setting.concurrency { width: 100%; }
+    }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--text2);
+    }
+
+    .empty .icon-big { font-size: 3rem; margin-bottom: 12px; opacity: 0.5; }
+    .empty p { font-size: 0.9rem; }
+
+    /* Error */
+    .job-error {
+      margin-top: 8px;
+      padding: 10px 14px;
+      background: rgba(255,68,68,0.1);
+      border: 1px solid rgba(255,68,68,0.25);
+      border-radius: 8px;
+      color: var(--accent);
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 480px) {
+      .input-row { flex-direction: column; }
+      .header h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>YouTube <span>→</span> MP3</h1>
+      <p>Paste a playlist or video link — downloads as MP3 only</p>
+    </div>
+
+    <div class="input-card">
+      <label>YouTube URL</label>
+      <div class="input-row">
+        <input 
+          type="text" 
+          id="urlInput" 
+          placeholder="https://www.youtube.com/playlist?list=..."
+          autocomplete="off"
+        >
+        <button class="btn" id="downloadBtn" onclick="startDownload()">Download</button>
+      </div>
+
+      <div class="settings-row">
+        <div class="setting concurrency">
+          <label>Parallel: <span class="range-val" id="concVal">3</span></label>
+          <input type="range" id="concurrency" min="1" max="10" value="3" 
+                 oninput="document.getElementById('concVal').textContent=this.value">
+        </div>
+        <div class="setting folder">
+          <label>Save to folder (optional)</label>
+          <div class="folder-row">
+            <input type="text" id="folderInput" 
+                   placeholder="C:\Users\...\Music (leave empty for default)"
+                   autocomplete="off">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="jobs" id="jobs">
+      <div class="empty">
+        <div class="icon-big">🎵</div>
+        <p>No downloads yet. Paste a link above to start.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const jobsEl = document.getElementById('jobs');
+    const urlInput = document.getElementById('urlInput');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const concurrencyEl = document.getElementById('concurrency');
+    const folderInput = document.getElementById('folderInput');
+
+    let jobs = {};
+
+    // Connect to SSE
+    const evtSource = new EventSource('/api/events');
+    evtSource.addEventListener('job-update', (e) => {
+      const data = JSON.parse(e.data);
+      jobs[data.id] = data;
+      renderJobs();
+    });
+
+    // Load existing jobs
+    fetch('/api/jobs')
+      .then(r => r.json())
+      .then(list => {
+        list.forEach(j => jobs[j.id] = j);
+        renderJobs();
+      });
+
+    async function startDownload() {
+      const url = urlInput.value.trim();
+      if (!url) return;
+
+      downloadBtn.disabled = true;
+      downloadBtn.textContent = 'Starting...';
+
+      const body = {
+        url,
+        concurrency: parseInt(concurrencyEl.value) || 3,
+      };
+
+      const folder = folderInput.value.trim();
+      if (folder) body.folder = folder;
+
+      try {
+        const res = await fetch('/api/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (data.error) {
+          alert(data.error);
+        } else {
+          urlInput.value = '';
+        }
+      } catch (err) {
+        alert('Failed: ' + err.message);
+      }
+
+      downloadBtn.disabled = false;
+      downloadBtn.textContent = 'Download';
+    }
+
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') startDownload();
+    });
+
+    function getFileUrl(jobId, filename) {
+      return `/api/file/${jobId}/${encodeURIComponent(filename)}`;
+    }
+
+    function renderJobs() {
+      const ids = Object.keys(jobs);
+      if (ids.length === 0) {
+        jobsEl.innerHTML = `<div class="empty"><div class="icon-big">🎵</div><p>No downloads yet. Paste a link above to start.</p></div>`;
+        return;
+      }
+
+      ids.sort((a, b) => b - a);
+
+      jobsEl.innerHTML = ids.map(id => {
+        const j = jobs[id];
+        const statusClass = `status-${j.status}`;
+        const progressDone = j.status === 'done' ? 'done' : '';
+
+        let content = '';
+
+        if (j.status === 'error') {
+          content = `<div class="job-error">❌ ${j.error || 'Unknown error'}</div>`;
+        }
+
+        if (j.files && j.files.length > 0) {
+          content += `
+            <div class="file-list">
+              ${j.files.map(f => `
+                <div class="file-item">
+                  <span class="icon">🎧</span>
+                  <a href="${getFileUrl(id, f)}" download>${f}</a>
+                  <a href="${getFileUrl(id, f)}" download class="file-dl-btn">⬇ Download</a>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        }
+
+        const statusLabel = j.status === 'downloading'
+          ? (j.total > 1 ? `${j.progress}% · ${j.concurrency || '?'}×` : `${j.progress}%`)
+          : j.status;
+
+        const metaParts = [];
+        if (j.folder) metaParts.push(j.folder);
+        if (j.url) metaParts.push(j.url);
+
+        return `
+          <div class="job-card">
+            <div class="job-header">
+              <div class="job-title">${j.title || j.url || 'Processing...'}</div>
+              <div class="job-status ${statusClass}">${statusLabel}</div>
+            </div>
+            ${j.status === 'downloading' || j.status === 'done' ? `
+              <div class="progress-bar">
+                <div class="progress-fill ${progressDone}" style="width:${j.progress}%"></div>
+              </div>
+              <div class="progress-text">${j.total > 1 ? `${j.progress}% of ${j.total} MP3 tracks` : `${j.progress}%`}</div>
+            ` : ''}
+            ${metaParts.length ? `<div class="job-meta">${metaParts.join(' · ')}</div>` : ''}
+            ${content}
+          </div>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>
