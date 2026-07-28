@@ -16,12 +16,57 @@ const BASE_ARGS = [
   '--extractor-args', 'youtube:player_client=android',
 ];
 
-// MP3-only args
-const MP3_ARGS = [
-  '--extract-audio',
-  '--audio-format', 'mp3',
-  '--audio-quality', '0',
+// Output formats.
+//
+// YouTube serves Opus or AAC, both already lossy. Extracting straight to WAV
+// costs one lossy step; going via MP3 and converting later costs two, and the
+// second one removes exactly the high-frequency detail that speech models learn
+// from. So the speech presets bypass MP3 entirely.
+//
+//   asr — 16 kHz mono, the rate Whisper and wav2vec2 consume natively.
+//   tts — 22.05 kHz mono, the Piper/VITS convention. Only useful for sources
+//         with a single, consistently-recorded speaker.
+const FORMATS = {
+  mp3: {
+    label: 'MP3 (audio)',
+    ext: 'mp3',
+    args: ['--extract-audio', '--audio-format', 'mp3', '--audio-quality', '0'],
+  },
+  asr: {
+    label: 'WAV 16 kHz mono (speech recognition)',
+    ext: 'wav',
+    args: ['--extract-audio', '--audio-format', 'wav',
+           '--postprocessor-args', 'ffmpeg:-ar 16000 -ac 1 -sample_fmt s16'],
+  },
+  tts: {
+    label: 'WAV 22.05 kHz mono (speech synthesis)',
+    ext: 'wav',
+    args: ['--extract-audio', '--audio-format', 'wav',
+           '--postprocessor-args', 'ffmpeg:-ar 22050 -ac 1 -sample_fmt s16'],
+  },
+  video: {
+    label: 'Video (MP4)',
+    ext: 'mp4',
+    args: ['--format', 'bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b',
+           '--merge-output-format', 'mp4'],
+  },
+};
+
+// Subtitles are worth grabbing for the speech presets: where a Georgian
+// transcript exists it is real supervision, which beats a pseudo-label from an
+// ASR model. Failures are non-fatal, most videos simply have none.
+const SUBTITLE_ARGS = [
+  '--write-subs', '--write-auto-subs',
+  '--sub-langs', 'ka,ka-orig',
+  '--sub-format', 'vtt',
+  '--write-info-json',
 ];
+
+function formatArgs(name) {
+  const f = FORMATS[name] || FORMATS.mp3;
+  const extra = (name === 'asr' || name === 'tts') ? SUBTITLE_ARGS : [];
+  return { args: [...f.args, ...extra], ext: f.ext };
+}
 
 // Jobs
 const jobs = new Map();
@@ -74,8 +119,9 @@ app.get('/api/file/:jobId/:filename', (req, res) => {
 
 // Start download
 app.post('/api/download', (req, res) => {
-  const { url, folder, concurrency } = req.body;
+  const { url, folder, concurrency, format } = req.body;
   if (!url) return res.status(400).json({ error: 'URL is required' });
+  const fmt = FORMATS[format] ? format : 'mp3';
 
   // Validate YouTube URL
   if (!/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(url)) {
@@ -99,6 +145,7 @@ app.post('/api/download', (req, res) => {
     url,
     folder: jobFolder,
     concurrency: threads,
+    format: fmt,
     status: 'starting',
     progress: 0,
     title: '',
@@ -181,9 +228,10 @@ function downloadSingle(jobId, jobFolder, url) {
   const job = jobs.get(jobId);
   if (!job) return;
 
+  const { args: fmtArgs, ext } = formatArgs(job.format);
   const args = [
     ...BASE_ARGS,
-    ...MP3_ARGS,
+    ...fmtArgs,
     '--output', path.join(jobFolder, '%(title)s.%(ext)s'),
     '--newline',
     url,
@@ -206,7 +254,7 @@ function downloadSingle(jobId, jobFolder, url) {
     const t = text.match(/\[download\] Destination: (.+)/);
     if (t) {
       currentTitle = path.basename(t[1]);
-      job.title = currentTitle.replace(/\.\w+$/, '') + '.mp3';
+      job.title = currentTitle.replace(/\.\w+$/, '') + '.' + ext;
       broadcastJob(job);
     }
     const ea = text.match(/\[ExtractAudio\] Destination: (.+)/);
@@ -230,7 +278,7 @@ function downloadSingle(jobId, jobFolder, url) {
     if (code === 0) {
       job.status = 'done';
       job.progress = 100;
-      job.files = fs.readdirSync(jobFolder).filter(f => f.endsWith('.mp3'));
+      job.files = fs.readdirSync(jobFolder).filter(f => f.endsWith('.' + ext));
     } else {
       job.status = 'error';
       job.error = `yt-dlp exited with code ${code}`;
@@ -251,6 +299,7 @@ function downloadPlaylist(jobId, jobFolder, urls, concurrency) {
   const job = jobs.get(jobId);
   if (!job) return;
 
+  const { args: fmtArgs, ext } = formatArgs(job.format);
   let completed = 0;
   let nextIndex = 0;
   let activeCount = 0;
@@ -267,14 +316,14 @@ function downloadPlaylist(jobId, jobFolder, urls, concurrency) {
   }
 
   function finishJob() {
-    const mp3s = fs.readdirSync(jobFolder).filter(f => f.endsWith('.mp3'));
-    if (mp3s.length === 0) {
+    const out = fs.readdirSync(jobFolder).filter(f => f.endsWith('.' + ext));
+    if (out.length === 0) {
       job.status = 'error';
       job.error = 'No tracks downloaded — all failed or playlist was empty';
     } else {
       job.status = 'done';
       job.progress = 100;
-      job.files = mp3s;
+      job.files = out;
     }
     broadcastJob(job);
   }
@@ -287,7 +336,7 @@ function downloadPlaylist(jobId, jobFolder, urls, concurrency) {
 
     const args = [
       ...BASE_ARGS,
-      ...MP3_ARGS,
+      ...fmtArgs,
       '--output', path.join(jobFolder, `${playlistIndex} - %(title)s.%(ext)s`),
       '--newline',
       url,

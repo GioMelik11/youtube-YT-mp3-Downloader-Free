@@ -323,9 +323,19 @@
       </div>
 
       <div class="settings-row">
+        <div class="setting">
+          <label>Format</label>
+          <select id="formatSelect" style="width:100%;padding:10px;border-radius:8px;
+                  background:#1a1a1a;color:#eee;border:1px solid #333;font-size:14px;">
+            <option value="mp3">MP3 — audio</option>
+            <option value="asr">WAV 16 kHz mono — speech recognition</option>
+            <option value="tts">WAV 22.05 kHz mono — speech synthesis</option>
+            <option value="video">MP4 — video</option>
+          </select>
+        </div>
         <div class="setting concurrency">
           <label>Parallel: <span class="range-val" id="concVal">3</span></label>
-          <input type="range" id="concurrency" min="1" max="10" value="3" 
+          <input type="range" id="concurrency" min="1" max="10" value="3"
                  oninput="document.getElementById('concVal').textContent=this.value">
         </div>
         <div class="setting folder">
@@ -353,6 +363,7 @@
     const downloadBtn = document.getElementById('downloadBtn');
     const concurrencyEl = document.getElementById('concurrency');
     const folderInput = document.getElementById('folderInput');
+    const formatEl = document.getElementById('formatSelect');
 
     let jobs = {};
 
@@ -382,6 +393,7 @@
       const body = {
         url,
         concurrency: parseInt(concurrencyEl.value) || 3,
+        format: formatEl.value,
       };
 
       const folder = folderInput.value.trim();
